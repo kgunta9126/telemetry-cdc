@@ -12,7 +12,7 @@ A small predictive-maintenance lakehouse for retail equipment telemetry (coolers
 
 ```
 databricks.yml               bundle config (dev and prod targets)
-resources/job.yml            the job: bronze -> silver -> gold -> outbox
+resources/job.yml            the job: bronze -> silver -> gold -> outbox -> send_servicenow
 src/00_setup.sql             catalog, schemas, volumes, tables
 src/01_generate_data.py      3 batches of test data (widget: batch)
 src/02_bronze_autoloader.py
@@ -20,7 +20,7 @@ src/03_silver_scd2.py
 src/04_silver_readings.py
 src/05_gold_health.py
 src/06_outbox.py
-src/07_send_servicenow.py    optional, not in the job
+src/07_send_servicenow.py    posts PENDING outbox rows to ServiceNow (last job task)
 src/08_validate.sql          checks after each batch
 src/pipeline_auto_cdc.py     AUTO CDC pipeline source
 src/transforms.py            shared functions, unit tested
@@ -59,9 +59,10 @@ terraform/main.tf            optional UC setup as code
 
 ## CI/CD
 
-1. In the workspace: **Settings -> Identity and access -> Service principals**, create `telemetry-cicd`, generate an OAuth secret, and give it access to the workspace and catalog.
+1. In the workspace: **Settings -> Identity and access -> Service principals**, create `telemetry-cicd`, generate an OAuth secret (scope: all APIs), and give it access to the workspace and catalog.
 2. In GitHub, add repo secrets `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET`.
 3. Pull requests run unit tests and `bundle validate`; a push to `main` also runs `bundle deploy -t prod`.
+4. The deployed job (`telemetry-cdc-prod`) runs automatically on a daily schedule at **6 AM UTC**.
 
 Local:
 
@@ -71,3 +72,16 @@ databricks bundle validate
 databricks bundle deploy -t dev
 databricks bundle run telemetry_cdc_job -t dev
 ```
+
+## Reports
+
+Detailed notes from the walkthrough are in `reports/`:
+
+| Report | What it covers |
+|---|---|
+| [batch1_results.md](reports/batch1_results.md) | Batch 1 load: bronze ingestion, SCD2 MERGE, readings dedup, gold health, 08_validate results |
+| [batch2_results.md](reports/batch2_results.md) | Batch 2: incremental CDC, firmware update (SCD2 type 2), D020 soft-delete, quarantine rows |
+| [batch3_results.md](reports/batch3_results.md) | Batch 3: late-record protection, maintenance flag, D010 AT_RISK / D011 NO_SIGNAL in gold |
+| [auto_cdc_results.md](reports/auto_cdc_results.md) | AUTO CDC pipeline (Lakeflow Declarative Pipelines): dim_device_auto vs dim_device comparison |
+| [cicd_setup.md](reports/cicd_setup.md) | CI/CD setup: service principal, OAuth secret scope, duplicate SP gotcha, GitHub Actions workflow, JDK 17 fix |
+| [servicenow_integration.md](reports/servicenow_integration.md) | ServiceNow PDI setup, Databricks Secrets, 07 notebook update, 6-task job run, outbox verification |
