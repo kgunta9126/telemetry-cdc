@@ -99,16 +99,24 @@ explicit `LOCATION` give readable paths at the cost of self-managed storage path
   reads `landing/devices` and `landing/readings`, so the archive is never
   re-ingested and bronze stays free of duplicates).
 
-## 5. How the prod job uses it
+## 5. How the jobs are organized
 
 - Notebooks 02-07 take a `catalog` widget (default `telemetry`), so interactive
   runs are unchanged.
-- `resources/job.yml` passes `catalog: telemetry_ext` as a `base_parameters` entry
-  to all 6 tasks, so the deployed `telemetry-cdc-prod` job reads/writes the
-  own-S3 catalog. (Commit `d0f0bc6`.)
-- Fresh checkpoints in `raw/checkpoints` mean the first run reprocesses silver
-  idempotently (MERGE / SCD2 logic deduplicates); the only expected side effect
-  is `readings_quarantine` gaining duplicate quarantine rows (append-only table).
+- **`telemetry-cdc-prod`** (`resources/job.yml`): the original scheduled job,
+  restored to the `telemetry` catalog (Databricks-managed storage). Runs daily
+  at 6 AM UTC.
+- **`telemetry-cdc-s3-prod`** (`resources/job_s3.yml`): a SEPARATE job for the
+  own-S3 pipeline — same 6 tasks, but every task passes
+  `catalog: telemetry_ext`, so it reads/writes `s3://telemetry-cdc-lakehouse`.
+  **Manual trigger only, no schedule.** Run it on demand from the Jobs UI
+  ("Run now") or `databricks bundle run telemetry_cdc_s3_job -t prod`.
+- The two jobs share the `telemetry_ext` tables and streaming checkpoints, so
+  whichever runs continues the streams correctly.
+- Fresh checkpoints in `raw/checkpoints` mean the first S3-job run reprocesses
+  silver idempotently (MERGE / SCD2 logic deduplicates); the only expected side
+  effect is `readings_quarantine` gaining duplicate quarantine rows (append-only
+  table).
 - The AUTO CDC pipeline still targets the `telemetry` catalog; `dim_device_auto`
   and `readings_clean` in `telemetry_ext` are static copies.
 

@@ -11,34 +11,34 @@ resources:
           notebook_task:
             notebook_path: ../src/02_bronze_autoloader.py
             base_parameters:
-              catalog: telemetry_ext
+              catalog: telemetry
         - task_key: silver_devices
           depends_on: [{ task_key: bronze }]
           notebook_task:
             notebook_path: ../src/03_silver_scd2.py
             base_parameters:
-              catalog: telemetry_ext
+              catalog: telemetry
         - task_key: silver_readings
           depends_on: [{ task_key: bronze }]
           notebook_task:
             notebook_path: ../src/04_silver_readings.py
             base_parameters:
-              catalog: telemetry_ext
+              catalog: telemetry
         - task_key: gold
           depends_on: [{ task_key: silver_devices }, { task_key: silver_readings }]
           notebook_task:
             notebook_path: ../src/05_gold_health.py
             base_parameters:
-              catalog: telemetry_ext
+              catalog: telemetry
         - task_key: outbox
           depends_on: [{ task_key: gold }]
           notebook_task:
             notebook_path: ../src/06_outbox.py
             base_parameters:
-              catalog: telemetry_ext
+              catalog: telemetry
         - task_key: send_servicenow
           depends_on: [{ task_key: outbox }]
           notebook_task:
             notebook_path: ../src/07_send_servicenow.py
             base_parameters:
-              catalog: telemetry_ext
+              catalog: telemetry
