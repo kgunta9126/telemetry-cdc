@@ -8,6 +8,7 @@ Set up 2026-12-13. This documents the CI/CD step of the README walkthrough: how 
 
 * On every pull request: installs dev requirements, runs `pytest -q`, then `databricks bundle validate -t prod`.
 * On push to `main`: additionally runs `databricks bundle deploy -t prod`, which deploys the `telemetry-cdc-prod` job (bronze -> silver devices/readings -> gold -> outbox, serverless compute, notebooks synced from `src/`).
+* The tests need JDK 17: ubuntu-latest now ships a JDK too new for PySpark 3.5.1 (local SparkSession fails with `UnsupportedOperationException: getSubject is not supported`), so the workflow sets up Temurin 17 via `actions/setup-java` before `pytest`.
 
 Authentication is machine-to-machine OAuth: the three repo secrets `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` identify the `telemetry-cicd` service principal.
 
@@ -29,7 +30,7 @@ Three SPs ended up named `telemetry-cicd` (the UI's SP list lags, so "Add new" w
 
 ### Known pitfall: OAuth secret scope
 
-When generating the OAuth secret, the scope selector must include the APIs the workflow calls. A secret scoped only to access management is not enough — `bundle deploy` needs jobs, workspace files, and Unity Catalog APIs. For this demo the secret is scoped to **all APIs**. Scopes are fixed at generation time; changing them means generating a new secret and updating `DATABRICKS_CLIENT_SECRET` in GitHub. Client ID stays the same across secret regeneration.
+When generating the OAuth secret, the scope selector must include the APIs the workflow calls. A secret scoped only to access management is not enough — `bundle deploy` needs jobs, workspace files, and Unity Catalog APIs. For this demo the secret is scoped to **all APIs** (minimal alternative: the `jobs` and `workspace` scopes). Scopes are fixed at generation time; changing them means generating a new secret and updating `DATABRICKS_CLIENT_SECRET` in GitHub. Client ID stays the same across secret regeneration.
 
 ## Access granted to telemetry-cicd
 
