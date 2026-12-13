@@ -64,7 +64,7 @@ s3://telemetry-cdc-lakehouse/
 │   ├── dim_device_auto/        30 rows (AUTO CDC snapshot copy)
 │   ├── readings/               732 rows
 │   ├── readings_clean/         737 rows
-│   └── readings_quarantine/    2 rows
+│   └── readings_quarantine/    4 rows (2 copied + 2 re-quarantined by first S3 job run)
 ├── gold/
 │   ├── device_features/       720 rows
 │   ├── device_health/         21 rows
