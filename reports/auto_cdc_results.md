@@ -34,7 +34,49 @@ The current-state comparison (cell 4) is the README's pass criterion and returns
 - `except_column_list`: `op`, `_ingest_ts`, `_source_file`, `_rescued_data`.
 - `stored_as_scd_type=2` — validity columns `__START_AT` / `__END_AT`.
 
+## Validation script
+
+Run this in a SQL cell or `src/08_validate.sql` after any pipeline update to confirm the two implementations agree on current state and check row counts:
+
+```sql
+-- Cell 4: current-state equivalence check (should return 0 rows)
+-- Any row here means AUTO CDC and MERGE disagree on a device's current state.
+SELECT device_id, device_type, store_id, firmware_version, status, updated_ts
+FROM telemetry.silver.dim_device
+WHERE is_current = TRUE
+EXCEPT
+SELECT device_id, device_type, store_id, firmware_version, status, updated_ts
+FROM telemetry.silver.dim_device_auto
+WHERE __END_AT IS NULL;
+
+-- Row counts: auto CDC has 2 more history rows than MERGE (expected -- see semantics note above)
+SELECT
+  'dim_device (MERGE)'   AS impl,
+  COUNT(*)               AS total_rows,
+  SUM(CASE WHEN is_current     THEN 1 ELSE 0 END) AS current_rows
+FROM telemetry.silver.dim_device
+UNION ALL
+SELECT
+  'dim_device_auto (AUTO CDC)',
+  COUNT(*),
+  SUM(CASE WHEN __END_AT IS NULL THEN 1 ELSE 0 END)
+FROM telemetry.silver.dim_device_auto;
+
+-- readings_clean: should be 737 rows (739 ingested minus 2 bad-temp rows dropped by expectation)
+SELECT COUNT(*) AS readings_clean_rows FROM telemetry.silver.readings_clean;
+```
+
+Expected output after all 3 batches:
+
+| Query | Expected |
+|---|---|
+| EXCEPT (cell 4) | 0 rows |
+| dim_device total / current | 28 / 21 |
+| dim_device_auto total / current | 30 / 21 |
+| readings_clean | 737 rows |
+
 ## Notes
 
 - The pipeline library references the notebook `src/pipeline_auto_cdc` (in the Git folder, the repo's `.py` source is stored as a notebook without the extension; a file-library path with `.py` fails with LIBRARY_FILE_NOT_FOUND).
 - The pipeline object is at `/telemetry-cdc/Telemetry CDC AUTO CDC` in the workspace.
+- The pipeline is scheduled via the [telemetry-auto-cdc-daily](#job-291482110574706) job (daily at 6 AM UTC, incremental updates only — `full_refresh: false`).
