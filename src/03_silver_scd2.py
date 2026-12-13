@@ -1,9 +1,17 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "5"
+# ///
 # Silver: SCD2 device dimension with Delta MERGE (deletes, in-batch duplicates, late records).
 
 from pyspark.sql import functions as F
 from delta.tables import DeltaTable
-from transforms import latest_per_key, add_row_hash
+import inspect, transforms
+
+# Serverless runs foreachBatch in a server-side worker that cannot import workspace files,
+# so ship transforms.py's source with the function and load it there.
+TRANSFORMS_SRC = inspect.getsource(transforms)
 
 TARGET = "telemetry.silver.dim_device"
 CHK = "/Volumes/telemetry/raw/checkpoints"
@@ -12,9 +20,11 @@ TRACK = ["store_id", "equipment_type", "firmware", "status"]
 
 def upsert_scd2(batch_df, batch_id):
     sp = batch_df.sparkSession
+    tf = {}
+    exec(TRANSFORMS_SRC, tf)
     src = (batch_df.withColumn("updated_ts", F.to_timestamp("updated_ts"))
-           .transform(lambda d: latest_per_key(d, "device_id", "updated_ts"))
-           .transform(lambda d: add_row_hash(d, TRACK)))
+           .transform(lambda d: tf["latest_per_key"](d, "device_id", "updated_ts"))
+           .transform(lambda d: tf["add_row_hash"](d, TRACK)))
 
     # Pass 1: expire changed or deleted current rows; ignore changes older than the current row
     (DeltaTable.forName(sp, TARGET).alias("t")
