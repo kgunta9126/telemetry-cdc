@@ -18,3 +18,6 @@ resources:
         - task_key: outbox
           depends_on: [{ task_key: gold }]
           notebook_task: { notebook_path: ../src/06_outbox.py }
+        - task_key: send_servicenow
+          depends_on: [{ task_key: outbox }]
+          notebook_task: { notebook_path: ../src/07_send_servicenow.py }

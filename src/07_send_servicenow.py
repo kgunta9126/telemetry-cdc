@@ -1,16 +1,13 @@
 # Databricks notebook source
-# Optional: post PENDING outbox rows to a ServiceNow Personal Developer Instance.
-# Not part of the job. Requires outbound internet from the workspace.
+# Post PENDING outbox rows to a ServiceNow Personal Developer Instance.
+# Credentials are read from the 'servicenow' Databricks secret scope (never hardcoded).
+# Requires outbound internet from the workspace.
 
 import requests
 
-dbutils.widgets.text("sn_url", "https://<your-instance>.service-now.com")
-dbutils.widgets.text("sn_user", "admin")
-dbutils.widgets.text("sn_password", "")   # better: dbutils.secrets.get("servicenow", "password")
-
-SN_URL = dbutils.widgets.get("sn_url")
-SN_USER = dbutils.widgets.get("sn_user")
-SN_PWD = dbutils.widgets.get("sn_password")
+SN_URL  = dbutils.secrets.get("servicenow", "url")
+SN_USER = "admin"
+SN_PWD  = dbutils.secrets.get("servicenow", "password")
 
 pending = spark.table("telemetry.gold.incident_outbox").filter("send_status = 'PENDING'").collect()
 for row in pending:
