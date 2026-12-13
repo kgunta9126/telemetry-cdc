@@ -37,7 +37,7 @@ ORDER BY _commit_version, device_id;
 -- MAGIC %md
 -- MAGIC # Telemetry CDC First Run: Batch 1 Validation Results
 -- MAGIC
--- MAGIC The first batch loaded cleanly through the bronze-to-silver stages. The device dimension holds 20 current devices, the readings table holds 240 rows, and none were quarantined. The AUTO CDC comparison has not been run yet, so that check is still open.
+-- MAGIC The first batch loaded cleanly through the bronze-to-silver stages, and the device dimension matches the README's expected batch 1 result. The device dimension holds 20 current devices, the readings table holds 240 rows, and none were quarantined. The AUTO CDC comparison has not been run yet, so that check is still open.
 -- MAGIC
 -- MAGIC ## Results of the first run
 -- MAGIC
@@ -82,5 +82,5 @@ ORDER BY _commit_version, device_id;
 -- MAGIC ## Open items
 -- MAGIC
 -- MAGIC * The AUTO CDC vs MERGE comparison, which should return 0 rows once the pipeline has run, has not been executed. :citation[notebook_cell.cdd554d1-274a-4021-aa9d-d85ed1e74880]
--- MAGIC * The notebook's expected values live in the repository README, and this report did not check against them. Compare these results to those values before signing off batch 1.
+-- MAGIC * The repository README states one expected value for batch 1: `dim_device` with 20 rows and 20 current, which matches. It gives no batch 1 expected values for readings, quarantine or the change feed. The README's batch 2 figures (480 readings, 2 quarantined) are consistent with 240 readings and 0 quarantined after batch 1, but that is an inference, not a stated check.
 -- MAGIC * Batches 2 and 3 have not been loaded, so history tracking (multiple versions per device) is untested.
