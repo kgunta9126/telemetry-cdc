@@ -124,3 +124,4 @@ Detailed notes from the walkthrough are in `reports/`:
 | [cicd_setup.md](reports/cicd_setup.md) | CI/CD setup: service principal, OAuth secret scope, duplicate SP gotcha, GitHub Actions workflow, JDK 17 fix |
 | [servicenow_integration.md](reports/servicenow_integration.md) | ServiceNow PDI setup, Databricks Secrets, 07 notebook update, 6-task job run, outbox verification |
 | [aws_s3_external_setup.md](reports/aws_s3_external_setup.md) | Own AWS S3 bucket: IAM role, storage credential, external location, telemetry_ext catalog, readable external tables, gotchas |
+| [athena_ddl.sql](reports/athena_ddl.sql) | Amazon Athena (engine v3) DDL: Glue databases and native Delta external tables for all 10 telemetry_ext tables, plus a row-count validation query |
