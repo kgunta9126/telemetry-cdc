@@ -130,7 +130,52 @@ explicit `LOCATION` give readable paths at the cost of self-managed storage path
 3. To add new data: upload JSON to `/Volumes/telemetry_ext/raw/landing/devices/`
    or `.../readings/`, or drop files into the same S3 prefixes.
 
-## 7. Gotchas learned (in retry order)
+## 7. Querying from Amazon Athena
+
+Because the tables are external Delta tables in our own bucket, Athena can read
+them directly (native Delta Lake support, no copy or export). The full DDL is in
+[athena_ddl.sql](athena_ddl.sql).
+
+**Approach chosen:** native Delta reads registered in the AWS Glue Data Catalog.
+The alternative, Glue catalog federation to Unity Catalog, would keep UC
+governance but requires UniForm (Iceberg metadata), which typically means
+disabling deletion vectors, so it was not used.
+
+**Compatibility:** all 10 tables are Delta reader v3 / writer v7 with
+`deletionVectors` enabled (`dim_device` also has `identityColumns`). Athena
+engine v3 reads Delta up to reader v3, including deletion vectors.
+
+| Item | Value |
+|---|---|
+| Athena engine | version 3 (required for Delta) |
+| Region | `us-west-2` (same as the bucket) |
+| Glue databases | `telemetry_bronze`, `telemetry_silver`, `telemetry_gold` |
+| Table DDL | `CREATE EXTERNAL TABLE <db>.<table> LOCATION 's3://telemetry-cdc-lakehouse/<layer>/<table>' TBLPROPERTIES ('table_type' = 'DELTA')` (no column list; schema comes from `_delta_log`) |
+
+**Steps:**
+
+1. Make sure the Athena caller (IAM user or role) has `s3:GetObject` and
+   `s3:ListBucket` on `telemetry-cdc-lakehouse`, plus write access to the Athena
+   query-results location.
+2. In the Athena console (workgroup on engine v3, region `us-west-2`), run the
+   statements in `athena_ddl.sql` one at a time: 3 `CREATE DATABASE`, then 10
+   `CREATE EXTERNAL TABLE`.
+3. Run the validation query at the end of the file and compare against the
+   Databricks counts (devices_raw 31, readings_raw 739, dim_device 28,
+   dim_device_auto 30, readings 732, readings_clean 737, readings_quarantine 4,
+   device_features 720, device_health 21, incident_outbox 3 as of 2026-12-13).
+
+**Limitations and behavior:**
+
+- Read-only from Athena: no `INSERT` / `UPDATE` / `DELETE`, no time travel.
+  All writes stay in Databricks (the `telemetry-cdc-s3-prod` job).
+- Athena reads the latest Delta log, so each job run is visible immediately with
+  no refresh. If a table's schema changes in Databricks, drop and recreate that
+  table in Athena.
+- Unity Catalog permissions do not apply in Athena; access is controlled by IAM
+  on the bucket.
+
+## 8. Gotchas learned (in retry order)
 
 1. IAM role needs a **permissions policy** on the bucket (first 403) — trust
    alone is not enough.
