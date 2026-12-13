@@ -2,26 +2,43 @@ resources:
   jobs:
     telemetry_cdc_job:
       name: telemetry-cdc-${bundle.target}
-      # No cluster block: tasks run on serverless compute where the workspace supports it.
       schedule:
         quartz_cron_expression: "0 0 6 * * ?"
         timezone_id: "UTC"
         pause_status: UNPAUSED
       tasks:
         - task_key: bronze
-          notebook_task: { notebook_path: ../src/02_bronze_autoloader.py }
+          notebook_task:
+            notebook_path: ../src/02_bronze_autoloader.py
+            base_parameters:
+              catalog: telemetry_ext
         - task_key: silver_devices
           depends_on: [{ task_key: bronze }]
-          notebook_task: { notebook_path: ../src/03_silver_scd2.py }
+          notebook_task:
+            notebook_path: ../src/03_silver_scd2.py
+            base_parameters:
+              catalog: telemetry_ext
         - task_key: silver_readings
           depends_on: [{ task_key: bronze }]
-          notebook_task: { notebook_path: ../src/04_silver_readings.py }
+          notebook_task:
+            notebook_path: ../src/04_silver_readings.py
+            base_parameters:
+              catalog: telemetry_ext
         - task_key: gold
           depends_on: [{ task_key: silver_devices }, { task_key: silver_readings }]
-          notebook_task: { notebook_path: ../src/05_gold_health.py }
+          notebook_task:
+            notebook_path: ../src/05_gold_health.py
+            base_parameters:
+              catalog: telemetry_ext
         - task_key: outbox
           depends_on: [{ task_key: gold }]
-          notebook_task: { notebook_path: ../src/06_outbox.py }
+          notebook_task:
+            notebook_path: ../src/06_outbox.py
+            base_parameters:
+              catalog: telemetry_ext
         - task_key: send_servicenow
           depends_on: [{ task_key: outbox }]
-          notebook_task: { notebook_path: ../src/07_send_servicenow.py }
+          notebook_task:
+            notebook_path: ../src/07_send_servicenow.py
+            base_parameters:
+              catalog: telemetry_ext

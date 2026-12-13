@@ -3,6 +3,12 @@
 # [tool.databricks.environment]
 # environment_version = "5"
 # ///
+# DBTITLE 1,Parameters
+dbutils.widgets.text("catalog", "telemetry")
+catalog = dbutils.widgets.get("catalog")
+
+# COMMAND ----------
+
 # Silver: SCD2 device dimension with Delta MERGE (deletes, in-batch duplicates, late records).
 
 from pyspark.sql import functions as F
@@ -13,8 +19,8 @@ import inspect, transforms
 # so ship transforms.py's source with the function and load it there.
 TRANSFORMS_SRC = inspect.getsource(transforms)
 
-TARGET = "telemetry.silver.dim_device"
-CHK = "/Volumes/telemetry/raw/checkpoints"
+TARGET = f"{catalog}.silver.dim_device"
+CHK = f"/Volumes/{catalog}/raw/checkpoints"
 TRACK = ["store_id", "equipment_type", "firmware", "status"]
 
 
@@ -49,7 +55,7 @@ def upsert_scd2(batch_df, batch_id):
     new_rows.write.mode("append").saveAsTable(TARGET)
 
 
-(spark.readStream.table("telemetry.bronze.devices_raw")
+(spark.readStream.table(f"{catalog}.bronze.devices_raw")
     .writeStream.foreachBatch(upsert_scd2)
     .option("checkpointLocation", f"{CHK}/dim_device")
     .trigger(availableNow=True)

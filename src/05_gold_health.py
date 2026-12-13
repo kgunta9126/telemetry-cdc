@@ -3,13 +3,19 @@
 # [tool.databricks.environment]
 # environment_version = "6"
 # ///
+# DBTITLE 1,Parameters
+dbutils.widgets.text("catalog", "telemetry")
+catalog = dbutils.widgets.get("catalog")
+
+# COMMAND ----------
+
 # Gold: rolling features and device health (OK / AT_RISK / NO_SIGNAL).
 # "Now" = latest event time in the data, because the data is simulated.
 
 from pyspark.sql import functions as F, Window
 
-r = spark.table("telemetry.silver.readings")
-d = (spark.table("telemetry.silver.dim_device").filter("is_current")
+r = spark.table(f"{catalog}.silver.readings")
+d = (spark.table(f"{catalog}.silver.dim_device").filter("is_current")
      .select("device_id", "store_id", "equipment_type"))
 thresholds = spark.createDataFrame(
     [("cooler", 5.0), ("freezer", -12.0), ("coffee", 96.0), ("fountain", 5.0), ("hvac", 27.0)],
@@ -21,7 +27,7 @@ feat = (r.join(d, "device_id")
         .withColumn("temp_delta", F.col("temp_c") - F.lag("temp_c").over(by_time))
         .withColumn("door_open_ratio_30m",
                     F.avg(F.col("door_open").cast("int")).over(by_time.rowsBetween(-5, 0))))
-feat.write.mode("overwrite").saveAsTable("telemetry.gold.device_features")
+feat.write.mode("overwrite").saveAsTable(f"{catalog}.gold.device_features")
 
 # COMMAND ----------
 
@@ -42,5 +48,5 @@ health = (latest.join(thresholds, "equipment_type")
                       F.when(F.col("silent"), "NO_SIGNAL")
                        .when(F.col("anomaly") | (F.col("errors_last_hour") > 0), "AT_RISK")
                        .otherwise("OK")))
-health.write.mode("overwrite").saveAsTable("telemetry.gold.device_health")
+health.write.mode("overwrite").saveAsTable(f"{catalog}.gold.device_health")
 display(health.filter("health_status <> 'OK'"))
