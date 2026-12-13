@@ -8,6 +8,44 @@ A small predictive-maintenance lakehouse for retail equipment telemetry (coolers
 - **Outbox:** idempotent incident rows for the ServiceNow Table API.
 - **Also:** the same SCD2 table built with AUTO CDC (Lakeflow Declarative Pipelines), Change Data Feed, Asset Bundles, GitHub Actions and Terraform.
 
+
+## Pipeline architecture
+
+```mermaid
+flowchart LR
+    subgraph Landing["UC Volume (landing)"]
+        F1[devices JSON]
+        F2[readings JSON]
+    end
+
+    subgraph Bronze
+        B[02_bronze_autoloader\nAuto Loader]
+    end
+
+    subgraph Silver
+        S1[03_silver_scd2\ndim_device SCD2]
+        S2[04_silver_readings\nreadings dedup]
+        Q[readings_quarantine\nbad rows]
+    end
+
+    subgraph Gold
+        G[05_gold_health\ndevice_health]
+        O[06_outbox\nincident_outbox]
+    end
+
+    subgraph ServiceNow
+        SN[07_send_servicenow\nTable API POST]
+    end
+
+    F1 & F2 --> B
+    B --> S1
+    B --> S2
+    S2 -.->|invalid temp| Q
+    S1 & S2 --> G
+    G --> O
+    O --> SN
+```
+
 ## Repo layout
 
 ```

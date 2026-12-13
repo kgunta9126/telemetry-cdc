@@ -88,6 +88,26 @@ bronze (02)
 
 The change was pushed to `main`, which triggered CI (test → validate → deploy). The updated 6-task job was deployed to the workspace automatically by the `telemetry-cicd` service principal.
 
+## Job run DAG
+
+The 6-task production job DAG for `telemetry-cdc-prod` (run id `1000912264868722`, 132s):
+
+```mermaid
+flowchart LR
+    B([bronze\n02_bronze_autoloader\n✓ 32s])
+    SD([silver_devices\n03_silver_scd2\n✓ 27s])
+    SR([silver_readings\n04_silver_readings\n✓ 19s])
+    G([gold\n05_gold_health\n✓ 19s])
+    O([outbox\n06_outbox\n✓ 10s])
+    SN([send_servicenow\n07_send_servicenow\n✓ 10s])
+
+    B --> SD
+    B --> SR
+    SD & SR --> G
+    G --> O
+    O --> SN
+```
+
 ## Step 5 — Production job run results
 
 **Run ID**: `1000912264868722`  
