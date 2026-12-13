@@ -36,6 +36,8 @@ flowchart LR
     RC -.->|fail valid_temp| DR2
 ```
 
+![telemetry_auto_cdc_pipeline DAG](../docs/images/auto_cdc_dag.png)
+
 ## Validation results (vs README expected)
 
 | Check | Result | Expected | Status |

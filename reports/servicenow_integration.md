@@ -108,6 +108,8 @@ flowchart LR
     O --> SN
 ```
 
+![telemetry-cdc-prod run DAG](../docs/images/job_run_dag.png)
+
 ## Step 5 — Production job run results
 
 **Run ID**: `1000912264868722`  
