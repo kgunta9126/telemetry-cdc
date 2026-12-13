@@ -1,0 +1,139 @@
+# External storage on own AWS S3 — full setup notes
+
+This report documents every external component created on the user's own AWS account
+and S3 bucket, why it exists, and how the pieces connect. The original `telemetry`
+catalog is a Databricks-managed catalog (`MANAGED_CATALOG`) whose data lives in a
+Databricks-owned bucket (`dbstorage-prod-jnywd`) — invisible in the user's AWS S3
+console. Everything below was created so the same lakehouse also lives in **our own
+S3 bucket, with human-readable paths**, while the prod job stays pointed at it.
+
+## 1. AWS side
+
+| Component | Value |
+|---|---|
+| AWS account | `207534072608` |
+| S3 bucket | `s3://telemetry-cdc-lakehouse` (region `us-west-2`, same as the metastore) |
+| IAM role | `arn:aws:iam::207534072608:role/databricks-uc-telemetry-role` |
+
+### IAM role configuration (in AWS Console)
+
+**Trust policy** — two statements are REQUIRED; missing the second cost us several
+403 retries:
+
+- Statement 1 trusts the Databricks UC master role:
+  `arn:aws:iam::414351767826:role/unity-catalog-prod-UCMasterRole-14S5ZJVKOTYTL`
+- Statement 2 is a **self-assume-role** statement: the role must trust itself
+  (`arn:aws:iam::207534072608:role/databricks-uc-telemetry-role`).
+- Both carry `sts:ExternalId` = the **Databricks account id**
+  (`4e5ac07e-5a92-4354-ad26-aced9b0220ec`), NOT the metastore id — another
+  gotcha: the external id returned by credential creation is the account id.
+
+**Permissions policy** (inline) — S3 read/write/list/delete on the bucket and
+everything under it:
+
+```
+s3:GetObject, s3:PutObject, s3:DeleteObject, s3:ListBucket, s3:GetBucketLocation
+on arn:aws:s3:::telemetry-cdc-lakehouse and arn:aws:s3:::telemetry-cdc-lakehouse/*
+```
+
+## 2. Databricks side (Unity Catalog)
+
+Created via the Unity Catalog REST API / SQL:
+
+| Object | Name | Detail |
+|---|---|---|
+| Storage credential | `telemetry-cdc-s3-credential` | backed by the IAM role above |
+| External location | `telemetry-cdc-lakehouse` | `s3://telemetry-cdc-lakehouse` |
+| Catalog | `telemetry_ext` | `MANAGED LOCATION 's3://telemetry-cdc-lakehouse/'` |
+| Schemas | `bronze`, `silver`, `gold`, `raw` | under `telemetry_ext` |
+| External volumes | `telemetry_ext.raw.landing`, `telemetry_ext.raw.checkpoints` | at `raw/landing`, `raw/checkpoints` |
+
+Credential validation (`validate-storage-credentials`) passes all 8 checks:
+READ, WRITE, LIST, DELETE, PATH_EXISTS, ASSUME_ROLE, SELF_ASSUME_ROLE,
+EXTERNAL_ID_CONDITION.
+
+## 3. Bucket layout (human-readable paths)
+
+```
+s3://telemetry-cdc-lakehouse/
+├── bronze/
+│   ├── devices_raw/            31 rows
+│   └── readings_raw/           739 rows
+├── silver/
+│   ├── dim_device/             28 rows (SCD2, identity keys 1-28)
+│   ├── dim_device_auto/        30 rows (AUTO CDC snapshot copy)
+│   ├── readings/               732 rows
+│   ├── readings_clean/         737 rows
+│   └── readings_quarantine/    2 rows
+├── gold/
+│   ├── device_features/       720 rows
+│   ├── device_health/         21 rows
+│   └── incident_outbox/        3 rows (all SENT)
+├── raw/
+│   ├── landing/                new JSON files land here (devices/, readings/)
+│   │   └── archive/            historical source JSON (outside Auto Loader paths)
+│   └── checkpoints/           streaming checkpoints
+└── __unitystorage/            leftover managed-storage root — safe to ignore
+```
+
+All 10 tables are **EXTERNAL Delta tables** — a `DESCRIBE DETAIL` on each confirms
+the readable `location`, and row counts were verified equal to the `telemetry`
+catalog after the copy.
+
+Key differences from the first (managed) copy attempt, which used UUID folders
+under `__unitystorage/catalogs/<uuid>/tables/<uuid>/`: external tables with an
+explicit `LOCATION` give readable paths at the cost of self-managed storage paths.
+
+## 4. How the data was copied
+
+- Plain Delta tables: `CREATE TABLE ... USING DELTA LOCATION '<path>' AS SELECT`
+  (CTAS from the source catalog).
+- `dim_device` has `device_sk BIGINT GENERATED ALWAYS AS IDENTITY`. Explicit
+  inserts into identity columns are blocked on serverless, so the table was
+  created with the identity column and re-inserted **ordered by the original
+  `device_sk`**, letting identity regenerate identical keys 1-28 (verified with a
+  join on device_id + effective_ts: 0 mismatches on 28 rows).
+- Streaming tables (`bronze.*`, `dim_device_auto`, `readings_clean`) cannot be
+  `DEEP CLONE`d — CTAS snapshots them instead.
+- Historical landing JSON was archived to `raw/landing/archive/` (Auto Loader only
+  reads `landing/devices` and `landing/readings`, so the archive is never
+  re-ingested and bronze stays free of duplicates).
+
+## 5. How the prod job uses it
+
+- Notebooks 02-07 take a `catalog` widget (default `telemetry`), so interactive
+  runs are unchanged.
+- `resources/job.yml` passes `catalog: telemetry_ext` as a `base_parameters` entry
+  to all 6 tasks, so the deployed `telemetry-cdc-prod` job reads/writes the
+  own-S3 catalog. (Commit `d0f0bc6`.)
+- Fresh checkpoints in `raw/checkpoints` mean the first run reprocesses silver
+  idempotently (MERGE / SCD2 logic deduplicates); the only expected side effect
+  is `readings_quarantine` gaining duplicate quarantine rows (append-only table).
+- The AUTO CDC pipeline still targets the `telemetry` catalog; `dim_device_auto`
+  and `readings_clean` in `telemetry_ext` are static copies.
+
+## 6. Verifying from the AWS console
+
+1. S3 console -> bucket `telemetry-cdc-lakehouse` -> folders `bronze/`, `silver/`,
+   `gold/`, `raw/` are visible directly at the root.
+2. Each table folder contains `_delta_log/` (Delta transaction log) and
+   `part-*.parquet` data files. Do not edit these directly — always go through
+   the Unity Catalog table names.
+3. To add new data: upload JSON to `/Volumes/telemetry_ext/raw/landing/devices/`
+   or `.../readings/`, or drop files into the same S3 prefixes.
+
+## 7. Gotchas learned (in retry order)
+
+1. IAM role needs a **permissions policy** on the bucket (first 403) — trust
+   alone is not enough.
+2. The trust policy external id is the **account id**, not the metastore id
+   (second 403 — ASSUME_ROLE check failed).
+3. The trust policy needs a **self-assume-role statement** in addition to the
+   UC master role principal (third 403).
+4. Managed tables live under UUID paths (`__unitystorage/...`) — readable paths
+   require external tables with explicit `LOCATION`.
+5. `DEEP CLONE` is not supported on streaming tables.
+6. `DROP TABLE` on an external table leaves the files; clear the directory before
+   recreating with a schema (schema-mismatch error otherwise).
+7. Explicit identity-column inserts are blocked on serverless; ordered
+   re-insertion regenerates identical keys.
