@@ -1,12 +1,74 @@
 # Telemetry CDC Lakehouse on Databricks (AWS)
 
-A small predictive-maintenance lakehouse for retail equipment telemetry (coolers, freezers, coffee, fountain, HVAC), built with PySpark on Databricks on AWS.
+An end-to-end change data capture (CDC) lakehouse for predictive maintenance of retail store equipment, built with PySpark on Databricks on AWS.
 
-- **Bronze:** Auto Loader ingests device and sensor JSON from a Unity Catalog volume.
-- **Silver:** `dim_device` as SCD2 with Delta MERGE in `foreachBatch` (hash change detection, deletes, in-batch dedupe, late-record protection). `readings` deduplicated with an insert-only MERGE; bad rows go to quarantine.
-- **Gold:** rolling 30-minute features and device health (`OK`, `AT_RISK`, `NO_SIGNAL`).
-- **Outbox:** idempotent incident rows for the ServiceNow Table API.
-- **Also:** the same SCD2 table built with AUTO CDC (Lakeflow Declarative Pipelines), Change Data Feed, Asset Bundles, GitHub Actions and Terraform.
+## Business use case
+
+A retail chain runs refrigeration and beverage equipment in its stores: coolers, freezers, coffee machines, fountain drink dispensers and HVAC units. A failing freezer or a cooler with a stuck door means spoiled stock and lost sales, and today a problem is usually noticed only after it has happened.
+
+This project turns raw equipment telemetry into an early-warning system:
+
+- Every device streams sensor readings (temperature, compressor state, door state, error codes) every 5 minutes.
+- The device master data (which store a device is in, its firmware, its status) changes over time and arrives as CDC events.
+- The pipeline keeps a full history of every device, cleans and deduplicates the readings, and scores each device's health as `OK`, `AT_RISK` or `NO_SIGNAL`.
+
+## What data we load
+
+Two JSON feeds land in a Unity Catalog volume (`raw/landing`). `src/01_generate_data.py` produces realistic test data for 22 devices across 5 stores in 3 daily batches.
+
+| Feed | Grain | Key fields | CDC / quality behavior |
+|---|---|---|---|
+| `devices` | one row per change to a device | `device_id`, `store_id`, `equipment_type`, `firmware`, `status`, `op` (`I` insert / `U` update / `D` delete), `updated_ts` | Inserts, updates, deletes, two changes to the same device in one batch, and late, out-of-order updates |
+| `readings` | one row per device per 5 minutes | `device_id`, `event_ts`, `temp_c`, `compressor_on`, `door_open`, `error_code` | Exact duplicates, late-arriving readings, null or out-of-range temperatures, and devices that stop sending |
+
+The three batches are designed to test each CDC case:
+
+- **Batch 1:** initial load of 20 devices.
+- **Batch 2:** firmware updates, a second change to D003 in the same batch, new devices D021 and D022, D020 deleted, duplicate and bad readings, and D005's readings held back.
+- **Batch 3:** a late, stale update for D001 (must be ignored), D002 put into maintenance, a temperature anomaly with error codes on D010, D011 going silent, and D005's late readings arriving.
+
+## Tables
+
+The medallion layers live in the `telemetry` catalog (Databricks-managed storage) and, as a copy on our own S3 bucket, in the `telemetry_ext` catalog. All tables are Delta.
+
+| Layer | Table | Type | What it holds |
+|---|---|---|---|
+| Bronze | `devices_raw` | Append-only, loaded by Auto Loader | Every device CDC event exactly as received |
+| Bronze | `readings_raw` | Append-only, loaded by Auto Loader | Every sensor reading exactly as received, duplicates included |
+| Silver | `dim_device` | SCD Type 2 dimension, with Delta MERGE in `foreachBatch` | Full device history: one row per version with effective dates and a current flag; surrogate key `device_sk` |
+| Silver | `readings` | Deduplicated fact, with insert-only MERGE | One clean row per device and timestamp |
+| Silver | `readings_quarantine` | Append-only | Readings rejected by validation (temperature missing or outside -40 to 120 °C), with the reason and time |
+| Silver | `dim_device_auto` | SCD Type 2, AUTO CDC (Lakeflow Spark Declarative Pipelines) | The same device history built declaratively, for comparison with `dim_device` |
+| Silver | `readings_clean` | Streaming table with expectations | Readings that pass the pipeline's data quality expectations |
+| Gold | `device_features` | Derived features | Rolling 30-minute temperature average, temperature change and door-open ratio per reading |
+| Gold | `device_health` | One row per current device | Latest reading, features and health status: `OK`, `AT_RISK` or `NO_SIGNAL` |
+| Gold | `incident_outbox` | Idempotent outbox (staging queue) | Equipment incidents waiting to be sent to ServiceNow: one row per unhealthy device, status (`AT_RISK` or `NO_SIGNAL`) and day, with `send_status` `PENDING` or `SENT`. The tickets themselves live in ServiceNow's `incident` table, linked by `correlation_id` = `incident_key` |
+
+Health rules:
+
+- `NO_SIGNAL`: the device's last reading is more than 30 minutes older than the newest data.
+- `AT_RISK`: the 30-minute average temperature is above the limit for that equipment type, or the device reported an error code in the last hour.
+- `OK`: everything else.
+
+## How the CDC loads work
+
+- **Incremental ingestion:** Auto Loader keeps checkpoints, so each run only picks up new files. A rerun with no new files changes nothing.
+- **Change detection:** a hash of the device attributes decides whether an update is a real change. Unchanged updates don't create new versions.
+- **SCD2 MERGE:** a real change closes the current version and inserts a new one. A delete closes the current version without adding a new one.
+- **In-batch dedupe:** when one batch has several changes for the same device, only the latest (by `updated_ts`) is applied.
+- **Late-record protection:** an update older than the device's current version is ignored, so stale data can't overwrite newer data.
+- **Readings:** an insert-only MERGE on device and timestamp drops duplicates. Late readings are accepted, and invalid rows are sent to quarantine instead of being lost.
+- **Exactly-once incidents:** each incident gets a key made from the device, its health status and the date. An insert-only MERGE on that key means a rerun never adds the same incident twice. `07_send_servicenow` posts only `PENDING` rows and marks them `SENT`.
+
+## How it runs
+
+| Job | Catalog / storage | Trigger |
+|---|---|---|
+| `telemetry-cdc-prod` | `telemetry` (Databricks-managed storage) | Daily at 6 AM UTC |
+| `telemetry-cdc-s3-prod` | `telemetry_ext` (`s3://telemetry-cdc-lakehouse`, also queryable from Amazon Athena) | Manual |
+| `telemetry-auto-cdc-daily` | AUTO CDC pipeline on `telemetry` | Daily at 6 AM UTC |
+
+The two `telemetry-cdc` jobs each run 6 tasks: bronze, then silver devices and silver readings in parallel, then gold, outbox and send to ServiceNow. The AUTO CDC job runs the pipeline as a single task. The `telemetry-cdc` jobs are deployed with Declarative Automation Bundles from GitHub Actions and run as a service principal. Terraform for the Unity Catalog setup is also included.
 
 
 ## Pipeline architecture
