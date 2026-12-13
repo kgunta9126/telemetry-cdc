@@ -71,3 +71,36 @@ Added under Settings > Secrets and variables > Actions:
 
 * Delete the two duplicate `telemetry-cicd` service principals listed above (UI only; API deletion is a blocked destructive operation).
 * The `/Workspace/Shared` deploy location is readable by all workspace users (the CLI warns about this on every deploy). Fine for a demo; for anything real, move `root_path` to a restricted folder.
+
+## ServiceNow integration: prerequisites before enabling in prod
+
+`src/07_send_servicenow` reads `telemetry.gold.incident_outbox` for `PENDING` rows and posts each one to the ServiceNow Incidents API. It is intentionally **not part of the job** — the outbox pattern decouples the pipeline from the external system so a ServiceNow outage never fails a data run. The 3 current incidents (D005 NO_SIGNAL, D010 AT_RISK, D011 NO_SIGNAL) remain `PENDING` until a real send is performed.
+
+Before wiring 07 into the job or scheduling it, complete these steps:
+
+1. **Get a ServiceNow instance**: sign up for a free Personal Developer Instance (PDI) at developer.servicenow.com. Activate it and note your instance URL (`https://devXXXXX.service-now.com`) and admin password.
+
+2. **Store credentials in Databricks Secrets** — never in a job widget parameter:
+   ```
+   databricks secrets create-scope servicenow
+   databricks secrets put-secret servicenow password --string-value <your-pdi-admin-password>
+   ```
+   Then change the notebook line to:
+   ```python
+   SN_PWD = dbutils.secrets.get("servicenow", "password")
+   ```
+
+3. **Grant the `telemetry-cicd` service principal READ access** to the `servicenow` secret scope so the deployed job can read the credential:
+   ```
+   databricks secrets put-acl servicenow 134c652a-8eab-4427-a63a-ecb363b2c143 READ
+   ```
+
+4. **Add 07 as a task in `resources/job.yml`** after the `outbox` task:
+   ```yaml
+   - task_key: send_servicenow
+     depends_on: [{ task_key: outbox }]
+     notebook_task: { notebook_path: ../src/07_send_servicenow.py }
+   ```
+   Then push to `main` — CI deploys the updated job automatically.
+
+5. **Verify** by checking `telemetry.gold.incident_outbox` after the next run; all rows should show `SEND_STATUS = 'SENT'`.
