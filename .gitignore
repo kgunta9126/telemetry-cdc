@@ -1,0 +1,12 @@
+.databricks/
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+spark-warehouse/
+metastore_db/
+derby.log
+terraform/.terraform/
+terraform/*.tfstate*
+terraform/.terraform.lock.hcl
+.env

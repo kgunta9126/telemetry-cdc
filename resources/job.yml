@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    telemetry_cdc_job:
+      name: telemetry-cdc-${bundle.target}
+      # No cluster block: tasks run on serverless compute where the workspace supports it.
+      tasks:
+        - task_key: bronze
+          notebook_task: { notebook_path: ../src/02_bronze_autoloader.py }
+        - task_key: silver_devices
+          depends_on: [{ task_key: bronze }]
+          notebook_task: { notebook_path: ../src/03_silver_scd2.py }
+        - task_key: silver_readings
+          depends_on: [{ task_key: bronze }]
+          notebook_task: { notebook_path: ../src/04_silver_readings.py }
+        - task_key: gold
+          depends_on: [{ task_key: silver_devices }, { task_key: silver_readings }]
+          notebook_task: { notebook_path: ../src/05_gold_health.py }
+        - task_key: outbox
+          depends_on: [{ task_key: gold }]
+          notebook_task: { notebook_path: ../src/06_outbox.py }
