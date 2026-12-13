@@ -3,6 +3,10 @@ resources:
     telemetry_cdc_job:
       name: telemetry-cdc-${bundle.target}
       # No cluster block: tasks run on serverless compute where the workspace supports it.
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: "UTC"
+        pause_status: UNPAUSED
       tasks:
         - task_key: bronze
           notebook_task: { notebook_path: ../src/02_bronze_autoloader.py }
