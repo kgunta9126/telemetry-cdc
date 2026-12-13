@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # Bronze: Auto Loader ingests new JSON files from the landing volume.
 
 from pyspark.sql import functions as F

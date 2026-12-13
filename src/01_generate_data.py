@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # Generates 3 batches of device (CDC) and sensor readings JSON into the landing volume.
 # Run with batch = 1, then 2, then 3, running the pipeline after each.
 

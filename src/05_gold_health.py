@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # Gold: rolling features and device health (OK / AT_RISK / NO_SIGNAL).
 # "Now" = latest event time in the data, because the data is simulated.
 

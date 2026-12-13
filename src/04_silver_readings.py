@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # Silver: readings deduplicated with an insert-only MERGE; bad rows go to quarantine.
 
 from pyspark.sql import functions as F

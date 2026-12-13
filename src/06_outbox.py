@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # Outbox: at-risk devices become idempotent incident rows, ready for the ServiceNow API.
 
 from pyspark.sql import functions as F
