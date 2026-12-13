@@ -8,6 +8,34 @@ Run date: 2026-12-13. Pipeline "Telemetry CDC AUTO CDC" (id ff8865ba-4f99-4b86-b
 - Pipeline update: COMPLETED (update id 0c679d39-0248-42e9-9a0c-c4415ad052ea).
 - Datasets created: `telemetry.silver.dim_device_auto` (streaming table, SCD2 via AUTO CDC) and `telemetry.silver.readings_clean` (streaming table with the `valid_temp` expectation).
 
+## Pipeline run DAG
+
+`telemetry_auto_cdc_pipeline` (id `ff8865ba-4f99-4b86-b0c5-ec9b0b4d94b5`), run via `telemetry-auto-cdc-daily` job (id `291482110574706`), last run SUCCESS 43s:
+
+```mermaid
+flowchart LR
+    subgraph Source["Bronze (source)"]
+        DR[bronze.devices_raw]
+        RR[bronze.readings_raw]
+    end
+
+    subgraph Pipeline["AUTO CDC Pipeline (serverless, Photon)"]
+        AC[APPLY CHANGES\ndim_device_auto\nSCD2 type 2\nkeyed on device_id\nsequenced by updated_ts]
+        RC[readings_clean\nstreaming table\nexpectation: valid_temp]
+    end
+
+    subgraph Silver["Silver (output)"]
+        DA[dim_device_auto\n30 rows / 21 current]
+        CL[readings_clean\n737 rows]
+        DR2[dropped rows\n2 bad-temp rows]
+    end
+
+    DR --> AC --> DA
+    RR --> RC
+    RC -->|pass| CL
+    RC -.->|fail valid_temp| DR2
+```
+
 ## Validation results (vs README expected)
 
 | Check | Result | Expected | Status |
