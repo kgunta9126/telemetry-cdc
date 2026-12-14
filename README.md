@@ -126,6 +126,7 @@ src/pipeline_auto_cdc.py     AUTO CDC pipeline source
 src/transforms.py            shared functions, unit tested
 tests/test_transforms.py
 terraform/main.tf            optional UC setup as code
+dbt/                         dbt Core trial of the silver+gold transforms (isolated dbt_* schemas)
 .github/workflows/deploy.yml tests, validate, deploy
 ```
 

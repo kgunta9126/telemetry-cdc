@@ -1,0 +1,13 @@
+telemetry:
+  target: dev
+  outputs:
+    dev:
+      type: databricks
+      host: dbc-a3dc1b5a-bb53.cloud.databricks.com
+      # Serverless Starter Warehouse (auto-starts on first query)
+      http_path: /sql/1.0/warehouses/101c7c8160261bb1
+      # Never commit a token: set it in the environment before running
+      token: "{{ env_var('DBT_ACCESS_TOKEN') }}"
+      catalog: telemetry_ext
+      schema: dbt
+      threads: 4

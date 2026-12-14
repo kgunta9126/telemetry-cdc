@@ -1,0 +1,28 @@
+version: 2
+
+models:
+  - name: device_features
+    description: Rolling 30-minute temperature/door features per reading
+    columns:
+      - name: device_id
+        tests: [not_null]
+      - name: temp_avg_30m
+        tests: [not_null]
+
+  - name: device_health
+    description: One row per device with OK / AT_RISK / NO_SIGNAL
+    columns:
+      - name: device_id
+        tests:
+          - unique
+      - name: health_status
+        tests: [not_null]
+
+  - name: incident_outbox
+    description: Idempotent ServiceNow incident rows
+    columns:
+      - name: incident_key
+        tests:
+          - unique
+      - name: send_status
+        tests: [not_null]

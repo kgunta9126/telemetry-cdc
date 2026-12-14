@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: readings
+    description: Deduplicated sensor readings (incremental MERGE on device_id + event_ts)
+    columns:
+      - name: device_id
+        tests: [not_null]
+      - name: event_ts
+        tests: [not_null]
+      - name: temp_c
+        tests: [not_null]
+
+  - name: readings_quarantine
+    description: Bad-temperature rows (recomputed snapshot)
+    columns:
+      - name: reason
+        tests: [not_null]

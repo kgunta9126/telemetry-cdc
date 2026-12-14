@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: Auto Loader bronze tables from the existing pipeline
+    catalog: telemetry_ext
+    schema: bronze
+    tables:
+      - name: devices_raw
+      - name: readings_raw

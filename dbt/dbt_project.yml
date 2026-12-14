@@ -1,0 +1,24 @@
+name: telemetry_dbt
+version: '1.0.0'
+config-version: 2
+profile: telemetry
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  telemetry_dbt:
+    staging:
+      +schema: staging
+      +materialized: view
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+
+snapshots:
+  telemetry_dbt: {}
