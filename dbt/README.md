@@ -46,3 +46,13 @@ differ from the notebook SCD2 columns (`effective_ts` / `end_ts` /
   keeping the latest record per device; the snapshot tracks changes via
   `store_id, equipment_type, firmware, status`.
 - Quarantine is a recomputed snapshot, not append-only audit.
+
+## Troubleshooting first runs
+
+| Error | Cause | Fix |
+|---|---|---|
+| `Env var required but not provided: 'DBT_ACCESS_TOKEN'` | token not set in this shell | `export DBT_ACCESS_TOKEN=dapi...` in the SAME terminal before `dbt build` (env vars do not persist across terminals) |
+| `The config auth_type must be one of oauth, env-oidc, or file-oidc when not using an access token` | token set to an empty string | set the real token, or unset the variable entirely |
+
+Verified with dbt 1.12.7 / dbt-databricks 1.13.1: the project parses cleanly
+(6 models, 1 snapshot, 10 data tests, 2 sources). Only auth blocks the build.
