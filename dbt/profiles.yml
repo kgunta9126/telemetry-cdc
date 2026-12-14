@@ -11,3 +11,16 @@ telemetry:
       catalog: telemetry_ext
       schema: dbt
       threads: 4
+    # Run as a service principal (OAuth M2M) instead of a personal token:
+    # export DATABRICKS_CLIENT_ID=<application-id>
+    # export DATABRICKS_CLIENT_SECRET=<oauth-secret>
+    sp:
+      type: databricks
+      host: dbc-a3dc1b5a-bb53.cloud.databricks.com
+      http_path: /sql/1.0/warehouses/101c7c8160261bb1
+      auth_type: oauth
+      client_id: "{{ env_var('DATABRICKS_CLIENT_ID') }}"
+      client_secret: "{{ env_var('DATABRICKS_CLIENT_SECRET') }}"
+      catalog: telemetry_ext
+      schema: dbt
+      threads: 4

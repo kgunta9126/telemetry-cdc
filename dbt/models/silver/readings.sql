@@ -13,7 +13,8 @@ with src as (
         cast(temp_c as double) as temp_c,
         compressor_on,
         door_open,
-        error_code
+        error_code,
+        _ingest_ts
     from {{ source('bronze', 'readings_raw') }}
     {% if is_incremental() %}
     -- only rows newer than what silver already has
