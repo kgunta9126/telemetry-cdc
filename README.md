@@ -188,4 +188,5 @@ Detailed notes from the walkthrough are in `reports/`:
 | [servicenow_integration.md](reports/servicenow_integration.md) | ServiceNow PDI setup, Databricks Secrets, 07 notebook update, 6-task job run, outbox verification |
 | [aws_s3_external_setup.md](reports/aws_s3_external_setup.md) | Own AWS S3 bucket: IAM role, storage credential, external location, telemetry_ext catalog, readable external tables, gotchas |
 | [outbox_showcase_results.md](reports/outbox_showcase_results.md) | Outbox idempotency proof: incident table (all SENT) and re-run check showing 0 new rows |
+| [dbt_integration.md](reports/dbt_integration.md) | dbt Core trial: project layout, dbt_build job task, access control, verification vs notebook pipeline, gotchas |
 | [athena_ddl.sql](reports/athena_ddl.sql) | Amazon Athena (engine v3) DDL: Glue databases and native Delta external tables for all 10 telemetry_ext tables, plus a row-count validation query |
