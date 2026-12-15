@@ -1,0 +1,8 @@
+command: ['python', 'app.py']
+env:
+  - name: JOB_ID
+    value: '1002323786838530'
+  - name: WAREHOUSE_ID
+    value: '101c7c8160261bb1'
+  - name: CATALOG
+    value: 'telemetry_ext'

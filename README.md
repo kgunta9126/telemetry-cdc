@@ -128,6 +128,7 @@ tests/test_transforms.py
 terraform/main.tf            optional UC setup as code
 dbt/                         dbt Core trial of the silver+gold transforms (isolated dbt_* schemas)
 aws/athena_validation_lambda.py  AWS Lambda: daily Athena row-count check of the S3 tables, emailed via SNS
+mcp/                         MCP server on Databricks Apps (mcp-telemetry-ops): read-only pipeline-ops tools for an agent
 .github/workflows/deploy.yml tests, validate, deploy
 ```
 
