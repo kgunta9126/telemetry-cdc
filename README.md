@@ -68,8 +68,10 @@ Health rules:
 | `telemetry-cdc-s3-prod` | `telemetry_ext` (`s3://telemetry-cdc-lakehouse`, also queryable from Amazon Athena) | Manual |
 | `telemetry-auto-cdc-daily` | AUTO CDC pipeline on `telemetry` | Daily at 6 AM UTC |
 
-The two `telemetry-cdc` jobs each run 6 tasks: bronze, then silver devices and silver readings in parallel, then gold, outbox and send to ServiceNow. The AUTO CDC job runs the pipeline as a single task. The `telemetry-cdc` jobs are deployed with Declarative Automation Bundles from GitHub Actions and run as a service principal. Terraform for the Unity Catalog setup is also included.
+The two `telemetry-cdc` jobs each run 6 tasks: bronze, then silver devices and silver readings in parallel, then gold, outbox and send to ServiceNow. The S3 job (`telemetry-cdc-s3-prod`) adds a seventh task, `dbt_build`, which rebuilds silver and gold with dbt. The AUTO CDC job runs the pipeline as a single task. The `telemetry-cdc` jobs are deployed with Declarative Automation Bundles from GitHub Actions and run as a service principal. Terraform for the Unity Catalog setup is also included.
 
+
+**Project overview:** [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) is the single map of everything in this project: components, resources, reports, validation and operations.
 
 ## Pipeline architecture
 
