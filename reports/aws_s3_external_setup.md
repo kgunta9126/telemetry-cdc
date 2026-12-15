@@ -183,6 +183,37 @@ crawlers** instead of DDL, and the Databricks tables stay unchanged.
 - Unity Catalog permissions do not apply in Athena; access is controlled by IAM
   on the bucket.
 
+### Daily Athena check (emailed)
+
+An AWS Lambda re-runs the validation query in Athena every day and emails the
+result, which proves on an ongoing basis that Athena itself (not just Databricks)
+still reads the tables. Code: [aws/athena_validation_lambda.py](../aws/athena_validation_lambda.py).
+
+| Piece | Value |
+|---|---|
+| SNS topic | `telemetry-athena-validation`, email subscription (confirmed) |
+| Lambda | `telemetry-validation-report`, Python 3.12, timeout 180 s, env `SNS_TOPIC_ARN` = the topic ARN (not the subscription ARN) |
+| IAM role | `telemetry-validation-lambda-role`: `AWSLambdaBasicExecutionRole` + inline `telemetry-validation-lambda-policy` (Athena query on workgroup `primary`; Glue read on `telemetry_*`; S3 `GetObject` and prefix-limited `ListBucket` on bronze/silver/gold; `sns:Publish` on the topic only) |
+| Schedule | EventBridge Scheduler `telemetry-athena-validation-daily`, cron `50 7 * * ? *`, America/Chicago, target the Lambda |
+
+The Lambda compares each count with the 2026-12-15 baseline and sets the email
+subject:
+
+| Subject | Meaning |
+|---|---|
+| PASS | all 10 counts equal the baseline |
+| CHANGED | counts grew after new data, or a recomputed gold table shrank (expected) |
+| NEEDS ATTENTION | a table is missing or empty, or an append-only table (`devices_raw`, `readings_raw`, `readings`) shrank |
+| FAILED | the Athena query failed; the email includes the error |
+
+Verified 2026-12-15: a manual test invocation emailed **Athena validation: PASS**
+with all 10 tables matching. The logic was also unit-tested with stubbed Athena
+and SNS clients for all four outcomes. Cost is well under a cent a month.
+
+This complements the Databricks-side daily health check (a scheduled Genie Code
+task), which checks the job runs, data integrity, dbt parity and the same 10
+tables' row/column counts and S3 locations from Databricks.
+
 ## 8. Gotchas learned (in retry order)
 
 1. IAM role needs a **permissions policy** on the bucket (first 403) — trust
@@ -203,3 +234,6 @@ crawlers** instead of DDL, and the Databricks tables stay unchanged.
    deletion vectors make them reader v3. Register them with Glue crawlers
    (Delta Lake source, Create Native tables) instead. Athena queries still read
    reader v3.
+9. The Lambda's 3-second default timeout is too short for an Athena query; set
+   it to 2-3 minutes. Publish to the SNS **topic** ARN: the ARN ending in
+   `:<uuid>` is the subscription, and publishing to it fails.
