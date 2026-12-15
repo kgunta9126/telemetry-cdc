@@ -191,4 +191,5 @@ Detailed notes from the walkthrough are in `reports/`:
 | [aws_s3_external_setup.md](reports/aws_s3_external_setup.md) | Own AWS S3 bucket: IAM role, storage credential, external location, telemetry_ext catalog, readable external tables, gotchas |
 | [outbox_showcase_results.md](reports/outbox_showcase_results.md) | Outbox idempotency proof: incident table (all SENT) and re-run check showing 0 new rows |
 | [dbt_integration.md](reports/dbt_integration.md) | dbt Core trial: project layout, dbt_build job task, access control, verification vs notebook pipeline, gotchas |
-| [athena_ddl.sql](reports/athena_ddl.sql) | Amazon Athena (engine v3) DDL: Glue databases and native Delta external tables for all 10 telemetry_ext tables, plus a row-count validation query |
+| [mcp_phase1_results.md](reports/mcp_phase1_results.md) | MCP server on Databricks Apps: 3 read-only pipeline-ops tools, permissions, live endpoint test results |
+| [athena_ddl.sql](reports/athena_ddl.sql) | Amazon Athena setup (validated 2026-12-15): Glue databases, Glue crawler setup for all 10 telemetry_ext Delta tables, and the row-count validation query |
