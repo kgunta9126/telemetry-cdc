@@ -144,7 +144,7 @@ flowchart LR
 | SQL warehouse | Serverless Starter Warehouse | used by dbt and the MCP tools; auto-stops after 10 min |
 | Service principal | `telemetry-cicd` | CI deploys and job runs (least privilege) |
 | Scheduled task | S3 telemetry job health check | Genie Code, daily 7:41 AM Central, emailed |
-| Data Quality Monitoring | anomaly detection on `telemetry_ext.bronze`, `silver`, `gold` | freshness and completeness learned per table; health indicators in Catalog Explorer; email on unhealthy table (enabled 2026-12-16) |
+| Data Quality Monitoring | anomaly detection on `telemetry_ext.bronze`, `silver`, `gold`, `dbt_silver`, `dbt_gold` (16 tables) | freshness and completeness learned per table; health indicators in Catalog Explorer; email on unhealthy table (enabled 2026-12-16). `dbt_staging` is not monitored (only a view, which anomaly detection doesn't support); `dbt` is empty |
 
 ### AWS resources (us-west-2)
 
@@ -191,8 +191,8 @@ Ongoing checks:
   paths of the Athena tables.
 - **AWS Lambda** (daily, emailed via SNS): runs the count query in Athena and
   reports PASS / CHANGED / NEEDS ATTENTION / FAILED.
-- **Data Quality Monitoring** (Databricks anomaly detection on bronze, silver
-  and gold): learns each table's normal update pattern and row volume, flags
+- **Data Quality Monitoring** (Databricks anomaly detection on bronze, silver,
+  gold, dbt_silver and dbt_gold): learns each table's normal update pattern and row volume, flags
   stale or incomplete tables, and emails when a table becomes unhealthy.
 
 ## 6. Operating it
