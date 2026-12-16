@@ -18,13 +18,85 @@ reports.
    readings, and quarantines bad records.
 4. **Gold** computes device health (OK / AT_RISK / NO_SIGNAL).
 5. Unhealthy devices become incidents in an **outbox** table, which are sent to
-   **ServiceNow** exactly once (idempotent outbox pattern).
+   **ServiceNow** (outbox pattern; re-runs after a successful send create no
+   duplicates; see Known gaps for the crash case).
 6. The same silver and gold logic also runs in **dbt Core**, and both versions
    produce identical results.
 7. Data lives as external Delta tables on my own **S3** bucket and can be queried
    from **Amazon Athena**.
 8. An **MCP server** gives AI agents read-only tools to check and diagnose the
    pipeline.
+
+### Data flow
+
+```mermaid
+flowchart LR
+  subgraph RAW["Landing volume (raw)"]
+    J1[devices JSON]
+    J2[readings JSON]
+  end
+  subgraph BRONZE["Bronze (02 Auto Loader)"]
+    B1[devices_raw]
+    B2[readings_raw]
+  end
+  subgraph SILVER["Silver"]
+    S1["dim_device<br/>(03 SCD Type 2)"]
+    S2["readings<br/>(04 dedupe)"]
+    S3[readings_quarantine]
+  end
+  subgraph GOLD["Gold (05)"]
+    G1[device_features]
+    G2["device_health<br/>OK / AT_RISK / NO_SIGNAL"]
+    G3["incident_outbox<br/>(06)"]
+  end
+  SN["ServiceNow<br/>(07 send)"]
+
+  J1 --> B1 --> S1
+  J2 --> B2 --> S2
+  B2 -- bad records --> S3
+  S2 --> G1
+  S1 -- current rows --> G1
+  G1 --> G2
+  S2 -- errors last hour --> G2
+  G2 -- unhealthy devices --> G3
+  G3 --> SN
+```
+
+### dbt flow
+
+The dbt project reads the same bronze tables and writes only to its own
+schemas, so it never touches the notebook silver and gold tables. Bronze
+ingestion and the ServiceNow send stay outside dbt.
+
+```mermaid
+flowchart LR
+  subgraph BRONZE["Bronze sources (telemetry_ext.bronze)"]
+    B1[devices_raw]
+    B2[readings_raw]
+  end
+  subgraph STG["dbt_staging"]
+    ST1["stg_devices<br/>(view: latest per device, drop deletes)"]
+  end
+  subgraph SILVER["dbt_silver"]
+    S1["snap_dim_device<br/>(snapshot, check strategy, SCD2)"]
+    S2["readings<br/>(incremental MERGE on device_id + event_ts)"]
+    S3["readings_quarantine<br/>(rebuilt each run)"]
+  end
+  subgraph GOLD["dbt_gold"]
+    G1[device_features]
+    G2["device_health<br/>OK / AT_RISK / NO_SIGNAL"]
+    G3["incident_outbox<br/>(incremental MERGE on incident_key)"]
+  end
+
+  B1 --> ST1 --> S1
+  B2 -- valid temp_c --> S2
+  B2 -- missing or out-of-range temp_c --> S3
+  S2 --> G1
+  S1 -->|"current rows: dbt_valid_to is null"| G1
+  G1 --> G2
+  S2 -- errors last hour --> G2
+  G2 -- health_status not OK --> G3
+```
 
 ## 2. Technology used
 
@@ -63,7 +135,7 @@ reports.
 | Resource | Name | Notes |
 |---|---|---|
 | Job | `telemetry-cdc-prod` (741130942371808) | `telemetry` catalog, daily 06:00 UTC |
-| Job | `telemetry-cdc-s3-prod` (1002323786838530) | `telemetry_ext` catalog on own S3, 7 tasks incl. `dbt_build`, manual trigger |
+| Job | `telemetry-cdc-s3-prod` (1002323786838530) | `telemetry_ext` catalog on own S3, 7 tasks incl. `dbt_build`, daily 7:00 AM Central |
 | Job | `telemetry-auto-cdc-daily` (291482110574706) | runs the AUTO CDC pipeline, daily 06:00 UTC |
 | Pipeline | `telemetry_auto_cdc_pipeline` | AUTO CDC version of the silver layer |
 | Catalog | `telemetry_ext` | schemas `raw`, `bronze`, `silver`, `gold`, plus `dbt`, `dbt_staging`, `dbt_silver`, `dbt_gold` |
@@ -72,6 +144,7 @@ reports.
 | SQL warehouse | Serverless Starter Warehouse | used by dbt and the MCP tools; auto-stops after 10 min |
 | Service principal | `telemetry-cicd` | CI deploys and job runs (least privilege) |
 | Scheduled task | S3 telemetry job health check | Genie Code, daily 7:41 AM Central, emailed |
+| Data Quality Monitoring | anomaly detection on `telemetry_ext.bronze`, `silver`, `gold` | freshness and completeness learned per table; health indicators in Catalog Explorer; email on unhealthy table (enabled 2026-12-16) |
 
 ### AWS resources (us-west-2)
 
@@ -105,7 +178,7 @@ reports.
 | Check | Result |
 |---|---|
 | Batch tests (3 batches) | expected row counts and SCD2 history after each batch |
-| Outbox idempotency | re-running sends 0 duplicate incidents |
+| Outbox idempotency | re-running after a successful send creates 0 duplicate incidents |
 | dbt vs notebooks | identical silver readings (0 rows differ both ways), 21/21 device states, same health status |
 | S3 job | all 7 tasks SUCCESS (run 1493667954476), dbt build 17/17 PASS |
 | Athena | all 10 table row counts match Databricks (2026-12-15) |
@@ -118,16 +191,19 @@ Ongoing checks:
   paths of the Athena tables.
 - **AWS Lambda** (daily, emailed via SNS): runs the count query in Athena and
   reports PASS / CHANGED / NEEDS ATTENTION / FAILED.
+- **Data Quality Monitoring** (Databricks anomaly detection on bronze, silver
+  and gold): learns each table's normal update pattern and row volume, flags
+  stale or incomplete tables, and emails when a table becomes unhealthy.
 
 ## 6. Operating it
 
 | Task | How |
 |---|---|
-| Run the S3 pipeline | Jobs, `telemetry-cdc-s3-prod`, **Run now** |
+| Run the S3 pipeline | runs daily at 7:00 AM Central; for an extra run, Jobs, `telemetry-cdc-s3-prod`, **Run now** |
 | Deploy code changes | push to `main`; GitHub Actions tests, validates and deploys the bundle |
 | Demo the MCP server | `databricks apps start mcp-telemetry-ops`, test, then `databricks apps stop mcp-telemetry-ops` |
 | Re-register Athena tables after a schema change | re-run that layer's Glue crawler |
-| Pause daily costs | pause the schedules of `telemetry-cdc-prod` and `telemetry-auto-cdc-daily` |
+| Pause daily costs | set `pause_status: PAUSED` in `resources/job.yml` and `resources/job_s3.yml` and push (the bundle jobs are UI-locked); pause `telemetry-auto-cdc-daily` |
 
 Cost notes: jobs and the warehouse are serverless and stop when idle. The app
 costs about $0.20/hour only while running. The AWS side costs well under a cent
@@ -143,7 +219,15 @@ a month.
   let the job's service principal own its outputs.
 - Databricks Apps accept only OAuth tokens and run as their own service principal.
 
-## 8. Next steps
+## 8. Known gaps (to work on later)
+
+| Gap | Risk | Planned fix and test |
+|---|---|---|
+| **Crash mid-send** | `07_send_servicenow` POSTs the incident, then marks the outbox row SENT. If the job dies in between, the row stays PENDING and the next run creates a **duplicate** ServiceNow incident. `FAILED_*` rows are also never retried. | Before each POST, look up the incident by `correlation_id` (= `incident_key`) and skip the POST if found; retry `FAILED_*` rows. Test: raise an error right after the POST, re-run, count incidents (expect 2 before the fix, 1 after). |
+| **Stale data** | The daily Lambda and Databricks health check report PASS/HEALTHY even if the pipeline hasn't run for days (they compare counts, not freshness). | Partly covered: Data Quality Monitoring now checks freshness and completeness on bronze, silver and gold (enabled 2026-12-16), but needs several runs of history before it can judge freshness. Still to do: add a freshness check (newest bronze `_ingest_ts`, time since the last successful run) to the Lambda and health check, and report STALE past a threshold such as 26 hours. |
+| **Volume** | All tests used small data (about 740 readings). Runtime and cost at scale are unknown. | Add a scale option to `01_generate_data`, run one large batch (for example 1M readings), and record runtime per task and DBUs. |
+
+## 9. Next steps
 
 - **Phase 2:** an agent with a chat UI that uses the MCP tools and asks for human
   approval before repairing or re-running the S3 job.

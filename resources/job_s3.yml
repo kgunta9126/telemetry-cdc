@@ -3,8 +3,14 @@ resources:
     telemetry_cdc_s3_job:
       # Same pipeline, but writing to the telemetry_ext catalog on the
       # user's own S3 bucket (s3://telemetry-cdc-lakehouse).
-      # Manual trigger only — no schedule.
+      # Runs daily at 7:00 AM Central, before the 7:41 AM health check and
+      # the 7:50 AM Athena Lambda, and gives Data Quality Monitoring a
+      # regular update history to learn freshness from.
       name: telemetry-cdc-s3-${bundle.target}
+      schedule:
+        quartz_cron_expression: "0 0 7 * * ?"
+        timezone_id: "America/Chicago"
+        pause_status: UNPAUSED
       # dbt environment for the dbt_build task below
       environments:
         - environment_key: dbt_env
